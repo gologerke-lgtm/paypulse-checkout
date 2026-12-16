@@ -1,0 +1,13 @@
+{
+  "name": "paypulse-checkout",
+  "version": "1.0.0",
+  "description": "Zero-dependency M-Pesa & Paystack micro-checkout, license generator, and webhook relay SaaS",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

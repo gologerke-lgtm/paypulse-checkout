@@ -1,0 +1,190 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const DATA_DIR = path.resolve('data');
+const STORE_PATH = path.join(DATA_DIR, 'store.json');
+
+const DEFAULT_STATE = {
+  products: [
+    {
+      id: 'prod_starter_kit',
+      slug: 'node-api-starter',
+      name: 'Zero-Dep Node.js API & Webhook Starter Kit',
+      description: 'Production-ready Node.js boilerplate with Paystack, M-Pesa, JWT auth, and rate limiting.',
+      priceKes: 1500,
+      currency: 'KES',
+      downloadUrl: 'https://github.com',
+      active: true,
+      createdAt: new Date().toISOString()
+    }
+  ],
+  transactions: [],
+  licenses: [],
+  webhookLogs: []
+};
+
+export class LedgerStore {
+  constructor(filePath = STORE_PATH) {
+    this.filePath = filePath;
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    if (!fs.existsSync(this.filePath)) {
+      this.#write(DEFAULT_STATE);
+    }
+  }
+
+  #read() {
+    try {
+      return JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
+    } catch {
+      return structuredClone(DEFAULT_STATE);
+    }
+  }
+
+  #write(state) {
+    const tmp = `${this.filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
+    fs.renameSync(tmp, this.filePath);
+  }
+
+  listProducts() {
+    return this.#read().products.filter((p) => p.active);
+  }
+
+  getProductBySlug(slug) {
+    return this.#read().products.find((p) => p.slug === slug || p.id === slug) || null;
+  }
+
+  createProduct({ name, slug, description, priceKes, downloadUrl = '' }) {
+    const state = this.#read();
+    const cleanSlug = (slug || name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+
+    if (state.products.some((p) => p.slug === cleanSlug)) {
+      throw new Error(`Product slug "${cleanSlug}" already exists`);
+    }
+
+    const product = {
+      id: `prod_${crypto.randomBytes(6).toString('hex')}`,
+      slug: cleanSlug,
+      name,
+      description: description || '',
+      priceKes: Number(priceKes),
+      currency: 'KES',
+      downloadUrl,
+      active: true,
+      createdAt: new Date().toISOString()
+    };
+
+    state.products.push(product);
+    this.#write(state);
+    return product;
+  }
+
+  createPendingTransaction({ reference, productId, email, phone, amountKes, channel }) {
+    const state = this.#read();
+    const existing = state.transactions.find((t) => t.reference === reference);
+    if (existing) return existing;
+
+    const tx = {
+      id: `tx_${crypto.randomBytes(6).toString('hex')}`,
+      reference,
+      productId,
+      email,
+      phone: phone || null,
+      amountKes: Number(amountKes),
+      channel: channel || 'paystack',
+      status: 'pending',
+      licenseKey: null,
+      createdAt: new Date().toISOString(),
+      paidAt: null
+    };
+
+    state.transactions.push(tx);
+    this.#write(state);
+    return tx;
+  }
+
+  fulfillTransaction(reference, gatewayMeta = {}) {
+    const state = this.#read();
+    const tx = state.transactions.find((t) => t.reference === reference);
+    if (!tx) return null;
+
+    // Idempotency guard: if already paid, return existing transaction + license
+    if (tx.status === 'success') {
+      const existingLicense = state.licenses.find((l) => l.transactionRef === reference);
+      return { transaction: tx, license: existingLicense, alreadyProcessed: true };
+    }
+
+    const rawKey = `PP-${crypto.randomBytes(3).toString('hex').toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const downloadToken = crypto.randomBytes(16).toString('hex');
+
+    tx.status = 'success';
+    tx.paidAt = new Date().toISOString();
+    tx.licenseKey = rawKey;
+    tx.gatewayMeta = gatewayMeta;
+
+    const license = {
+      key: rawKey,
+      productId: tx.productId,
+      transactionRef: tx.reference,
+      buyerEmail: tx.email,
+      downloadToken,
+      status: 'active',
+      activations: 0,
+      maxActivations: 3,
+      createdAt: tx.paidAt
+    };
+
+    state.licenses.push(license);
+    this.#write(state);
+    return { transaction: tx, license, alreadyProcessed: false };
+  }
+
+  verifyLicense(key) {
+    const state = this.#read();
+    const lic = state.licenses.find((l) => l.key === key);
+    if (!lic) return { valid: false, reason: 'License key not found' };
+    if (lic.status !== 'active') return { valid: false, reason: 'License revoked' };
+
+    const product = state.products.find((p) => p.id === lic.productId);
+    return {
+      valid: true,
+      key: lic.key,
+      buyerEmail: lic.buyerEmail,
+      productName: product ? product.name : 'Digital Product',
+      downloadUrl: product ? product.downloadUrl : null,
+      activations: lic.activations,
+      maxActivations: lic.maxActivations,
+      issuedAt: lic.createdAt
+    };
+  }
+
+  logWebhook(entry) {
+    const state = this.#read();
+    state.webhookLogs.unshift({
+      id: `wh_${crypto.randomBytes(4).toString('hex')}`,
+      timestamp: new Date().toISOString(),
+      ...entry
+    });
+    state.webhookLogs = state.webhookLogs.slice(0, 50);
+    this.#write(state);
+  }
+
+  getDashboardStats() {
+    const state = this.#read();
+    const paid = state.transactions.filter((t) => t.status === 'success');
+    const totalRevenueKes = paid.reduce((sum, t) => sum + t.amountKes, 0);
+    return {
+      totalRevenueKes,
+      totalSales: paid.length,
+      pendingCount: state.transactions.filter((t) => t.status === 'pending').length,
+      activeLicenses: state.licenses.filter((l) => l.status === 'active').length,
+      products: state.products,
+      recentTransactions: state.transactions.slice(-15).reverse(),
+      recentWebhooks: state.webhookLogs.slice(0, 10)
+    };
+  }
+}
