@@ -4,8 +4,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { LedgerStore } from './store.js';
 import { PaymentGateway } from './gateway.js';
+import { RateLimiter } from './rateLimit.js';
 
-// Load .env manually (zero dependencies)
 if (fs.existsSync('.env')) {
   for (const line of fs.readFileSync('.env', 'utf8').split(/\r?\n/)) {
     const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
@@ -21,6 +21,10 @@ const ADMIN_TOKEN = process.env.MERCHANT_ADMIN_TOKEN || 'pp_admin_secret_123';
 
 const store = new LedgerStore();
 const gateway = new PaymentGateway(process.env.PAYSTACK_SECRET_KEY);
+const limiter = new RateLimiter({
+  windowMs: 60_000,
+  maxRequests: Number(process.env.RATE_LIMIT_MAX || 60)
+});
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data, null, 2);
@@ -62,7 +66,12 @@ export const server = http.createServer(async (req, res) => {
   }
 
   try {
-    // 1. Health & Public Catalog
+    if (pathname.startsWith('/api/')) {
+      const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local';
+      const rl = limiter.check(String(ip));
+      if (!rl.allowed) return sendJson(res, 429, { error: 'Too many requests, try again shortly' });
+    }
+
     if (req.method === 'GET' && pathname === '/api/health') {
       return sendJson(res, 200, {
         status: 'ok',
@@ -76,7 +85,6 @@ export const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { products: store.listProducts() });
     }
 
-    // 2. Initialize Checkout Session (M-Pesa or Card)
     if (req.method === 'POST' && pathname === '/api/checkout') {
       const payload = JSON.parse((await readBody(req)) || '{}');
       const { productSlug, email, phone, channel = 'mobile_money', customAmountKes } = payload;
@@ -115,7 +123,6 @@ export const server = http.createServer(async (req, res) => {
       });
     }
 
-    // 3. Paystack Webhook Endpoint (HMAC-SHA512 Verified)
     if (req.method === 'POST' && pathname === '/api/webhooks/paystack') {
       const rawBody = await readBody(req);
       const signature = req.headers['x-paystack-signature'];
@@ -143,7 +150,6 @@ export const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { received: true });
     }
 
-    // 4. Checkout Callback & Instant Receipt / License Delivery
     if (req.method === 'GET' && pathname === '/checkout/callback') {
       const reference = url.searchParams.get('reference');
       if (!reference) return sendHtml(res, 400, '<h1>Missing transaction reference</h1>');
@@ -194,14 +200,27 @@ export const server = http.createServer(async (req, res) => {
 </html>`);
     }
 
-    // 5. Public License Verification API
     if (req.method === 'GET' && pathname === '/api/licenses/verify') {
       const key = url.searchParams.get('key') || '';
       const result = store.verifyLicense(key.trim().toUpperCase());
       return sendJson(res, result.valid ? 200 : 404, result);
     }
 
-    // 6. Merchant Admin Endpoints
+    if (req.method === 'POST' && pathname === '/api/licenses/activate') {
+      const payload = JSON.parse((await readBody(req)) || '{}');
+      const key = String(payload.key || '').trim().toUpperCase();
+      const deviceId = String(payload.deviceId || 'default').trim();
+      const result = store.activateLicense(key, deviceId);
+      return sendJson(res, result.activated ? 200 : 400, result);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/licenses/revoke') {
+      if (!isAuthorizedAdmin(req)) return sendJson(res, 401, { error: 'Unauthorized admin token' });
+      const payload = JSON.parse((await readBody(req)) || '{}');
+      const ok = store.revokeLicense(String(payload.key || '').trim().toUpperCase());
+      return sendJson(res, ok ? 200 : 404, { revoked: ok });
+    }
+
     if (req.method === 'GET' && pathname === '/api/admin/stats') {
       if (!isAuthorizedAdmin(req)) return sendJson(res, 401, { error: 'Unauthorized admin token' });
       return sendJson(res, 200, store.getDashboardStats());
@@ -217,7 +236,6 @@ export const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, { product: created });
     }
 
-    // 7. Static Frontend Files (public/index.html & public/dashboard.html)
     if (req.method === 'GET') {
       const fileMap = {
         '/': 'index.html',

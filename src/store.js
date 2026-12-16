@@ -162,6 +162,34 @@ export class LedgerStore {
     };
   }
 
+  
+  activateLicense(key, deviceId = "default-device") {
+    const state = this.#read();
+    const lic = state.licenses.find((l) => l.key === key);
+    if (!lic) return { activated: false, reason: "License key not found" };
+    if (lic.status !== "active") return { activated: false, reason: "License revoked" };
+
+    lic.devices = lic.devices || [];
+    if (!lic.devices.includes(deviceId)) {
+      if (lic.devices.length >= lic.maxActivations) {
+        return { activated: false, reason: `Max activations reached (${lic.maxActivations}/${lic.maxActivations})` };
+      }
+      lic.devices.push(deviceId);
+      lic.activations = lic.devices.length;
+      this.#write(state);
+    }
+    return { activated: true, key: lic.key, activations: lic.activations, maxActivations: lic.maxActivations };
+  }
+
+  revokeLicense(key) {
+    const state = this.#read();
+    const lic = state.licenses.find((l) => l.key === key);
+    if (!lic) return false;
+    lic.status = "revoked";
+    this.#write(state);
+    return true;
+  }
+
   logWebhook(entry) {
     const state = this.#read();
     state.webhookLogs.unshift({
