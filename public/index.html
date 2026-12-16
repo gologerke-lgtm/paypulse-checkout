@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PayPulse Checkout — M-Pesa & Paystack Digital Storefront</title>
+  <style>
+    :root { --bg: #090d16; --card: #111827; --border: #1f2937; --accent: #10b981; --accent2: #38bdf8; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { max-width: 1040px; margin: 0 auto; padding: 1.5rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+    .logo { font-weight: 800; font-size: 1.25rem; display: flex; align-items: center; gap: .5rem; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    nav a { color: var(--muted); text-decoration: none; margin-left: 1.25rem; font-size: .95rem; font-weight: 500; }
+    nav a:hover { color: var(--text); }
+    .hero { max-width: 1040px; margin: 0 auto; padding: 3rem 1.5rem 2rem; text-align: center; }
+    .hero h1 { font-size: clamp(1.9rem, 4vw, 2.8rem); margin: 0 0 .75rem; letter-spacing: -0.02em; }
+    .hero p { color: var(--muted); max-width: 620px; margin: 0 auto 1.5rem; font-size: 1.05rem; }
+    .pill { display: inline-block; background: rgba(16,185,129,.12); color: var(--accent); border: 1px solid rgba(16,185,129,.3); padding: 4px 14px; border-radius: 999px; font-size: .82rem; font-weight: 600; margin-bottom: 1rem; }
+    .grid { max-width: 1040px; margin: 0 auto; padding: 1rem 1.5rem 3rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 1.5rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between; }
+    .price { font-size: 1.6rem; font-weight: 800; color: var(--accent); margin: .75rem 0; }
+    label { display: block; font-size: .82rem; color: var(--muted); margin: .65rem 0 .25rem; }
+    input, select { width: 100%; padding: .7rem .85rem; border-radius: 10px; border: 1px solid var(--border); background: #030712; color: var(--text); font-size: .95rem; }
+    .channels { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .5rem; }
+    .ch-btn { padding: .6rem; border-radius: 10px; border: 1px solid var(--border); background: #030712; color: var(--muted); cursor: pointer; font-weight: 600; }
+    .ch-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(16,185,129,.08); }
+    .pay-btn { width: 100%; margin-top: 1rem; padding: .85rem; border: none; border-radius: 10px; background: var(--accent); color: #052e16; font-weight: 800; font-size: 1rem; cursor: pointer; }
+    .pay-btn:hover { filter: brightness(1.08); }
+    .tools { max-width: 1040px; margin: 0 auto 4rem; padding: 0 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; }
+    pre { background: #030712; border: 1px solid var(--border); padding: 1rem; border-radius: 10px; overflow-x: auto; font-size: .82rem; color: var(--accent2); }
+    .status-box { margin-top: .75rem; padding: .75rem; border-radius: 10px; font-size: .88rem; display: none; }
+    .ok { display: block; background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.35); color: #6ee7b7; }
+    .err { display: block; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.35); color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo"><span class="dot"></span> PayPulse Checkout</div>
+    <nav>
+      <a href="#store">Storefront</a>
+      <a href="#verify">Verify License</a>
+      <a href="/dashboard">Merchant Dashboard &rarr;</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <span class="pill" id="modePill">Checking Gateway Status...</span>
+    <h1>Instant M-Pesa &amp; Card Checkout with Automated License Delivery</h1>
+    <p>Accept KES payments via M-Pesa STK Push or Card, verify HMAC-SHA512 webhooks automatically, and deliver cryptographic license keys in milliseconds.</p>
+  </section>
+
+  <section class="grid" id="store"></section>
+
+  <section class="tools" id="verify">
+    <div class="card">
+      <div>
+        <h3 style="margin-top:0;">Verify a License Key</h3>
+        <p style="color:var(--muted);font-size:.9rem;">Test your issued license key against the public <code>/api/licenses/verify</code> endpoint.</p>
+        <label>License Key</label>
+        <input id="licInput" placeholder="PP-XXXXXX-XXXXXX-XXXXXX" />
+        <button class="pay-btn" style="background:var(--accent2);color:#082f49;" onclick="verifyLicense()">Check License Validity</button>
+        <div id="licResult" class="status-box"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div>
+        <h3 style="margin-top:0;">5-Line Embeddable Checkout Widget</h3>
+        <p style="color:var(--muted);font-size:.9rem;">Paste this snippet into any HTML page, landing page, or SaaS app to trigger a PayPulse modal:</p>
+        <pre>&lt;script src="http://localhost:8400/widget.js"&gt;&lt;/script&gt;
+&lt;button onclick="PayPulse.open({
+  productSlug: 'node-api-starter'
+})"&gt;Buy with M-Pesa&lt;/button&gt;</pre>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const selectedChannels = {};
+
+    async function loadStore() {
+      const [healthRes, prodRes] = await Promise.all([
+        fetch('/api/health').then(r => r.json()),
+        fetch('/api/products').then(r => r.json())
+      ]);
+
+      const pill = document.getElementById('modePill');
+      pill.textContent = healthRes.sandboxMode
+        ? 'SANDBOX MODE • Instant 1-Click Test Checkout'
+        : 'LIVE PAYSTACK + M-PESA GATEWAY ACTIVE';
+
+      const storeEl = document.getElementById('store');
+      storeEl.innerHTML = prodRes.products.map(p => {
+        selectedChannels[p.slug] = 'mobile_money';
+        return `
+          <div class="card">
+            <div>
+              <span style="font-size:.78rem;color:var(--accent2);font-weight:700;text-transform:uppercase;">Digital Product</span>
+              <h2 style="margin:.35rem 0;">${p.name}</h2>
+              <p style="color:var(--muted);font-size:.92rem;">${p.description}</p>
+              <div class="price">KES ${Number(p.priceKes).toLocaleString()}</div>
+            </div>
+            <div>
+              <label>Payment Method</label>
+              <div class="channels">
+                <button type="button" class="ch-btn active" id="ch-mpesa-${p.slug}" onclick="setChannel('${p.slug}','mobile_money')">M-Pesa</button>
+                <button type="button" class="ch-btn" id="ch-card-${p.slug}" onclick="setChannel('${p.slug}','card')">Card</button>
+              </div>
+              <label>Buyer Email (for license &amp; receipt)</label>
+              <input type="email" id="email-${p.slug}" placeholder="you@domain.co.ke" required />
+              <label>M-Pesa Phone Number (optional)</label>
+              <input type="tel" id="phone-${p.slug}" placeholder="+254712345678" />
+              <button class="pay-btn" onclick="startCheckout('${p.slug}')">Pay KES ${Number(p.priceKes).toLocaleString()} &rarr;</button>
+              <div id="msg-${p.slug}" class="status-box"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setChannel(slug, ch) {
+      selectedChannels[slug] = ch;
+      document.getElementById(`ch-mpesa-${slug}`).classList.toggle('active', ch === 'mobile_money');
+      document.getElementById(`ch-card-${slug}`).classList.toggle('active', ch === 'card');
+    }
+
+    async function startCheckout(slug) {
+      const email = document.getElementById(`email-${slug}`).value.trim();
+      const phone = document.getElementById(`phone-${slug}`).value.trim();
+      const msg = document.getElementById(`msg-${slug}`);
+      msg.className = 'status-box';
+
+      if (!email) {
+        msg.textContent = 'Please enter your email address first.';
+        msg.classList.add('err');
+        return;
+      }
+
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productSlug: slug, email, phone, channel: selectedChannels[slug] })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.textContent = data.error || 'Checkout failed';
+        msg.classList.add('err');
+        return;
+      }
+      window.location.href = data.checkoutUrl;
+    }
+
+    async function verifyLicense() {
+      const key = document.getElementById('licInput').value.trim();
+      const box = document.getElementById('licResult');
+      box.className = 'status-box';
+      if (!key) return;
+
+      const res = await fetch(`/api/licenses/verify?key=${encodeURIComponent(key)}`);
+      const data = await res.json();
+      if (data.valid) {
+        box.innerHTML = `<strong>VALID LICENSE</strong><br>Product: ${data.productName}<br>Buyer: ${data.buyerEmail}`;
+        box.classList.add('ok');
+      } else {
+        box.textContent = data.reason || 'Invalid license key';
+        box.classList.add('err');
+      }
+    }
+
+    loadStore();
+  </script>
+</body>
+</html>
