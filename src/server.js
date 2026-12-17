@@ -345,6 +345,17 @@ export const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ResultCode: 0, ResultDesc: 'Success', duplicate: saved.duplicate, code: saved.receipt.code });
     }
 
+    
+    if (req.method === 'GET' && pathname === '/api/admin/export') {
+      if (!isAuthorizedAdmin(req)) return sendJson(res, 401, { error: 'Unauthorized admin token' });
+      const stats = store.getDashboardStats();
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Content-Disposition': 'attachment; filename="paypulse-backup-' + new Date().toISOString().slice(0, 10) + '.json"'
+      });
+      return res.end(JSON.stringify({ exportedAt: new Date().toISOString(), ...stats }, null, 2));
+    }
+
     if (req.method === 'POST' && pathname === '/api/admin/reconcile-mpesa') {
       const adminOk = isAuthorizedAdmin(req);
       const merchantToken = req.headers['x-merchant-token'];
