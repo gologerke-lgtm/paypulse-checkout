@@ -230,6 +230,26 @@ export class LedgerStore {
     };
   }
 
+  
+  recordVerifiedMpesaReceipt(record, note = '') {
+    const state = this.#read();
+    state.mpesaReceipts = state.mpesaReceipts || [];
+    const code = String(record?.code || '').toUpperCase();
+    if (!code) throw new Error('Invalid receipt record');
+    const existing = state.mpesaReceipts.find((r) => r.code === code);
+    if (existing) return { duplicate: true, receipt: existing };
+
+    const saved = {
+      ...record,
+      code,
+      note: String(note || '').trim() || null,
+      reconciledAt: new Date().toISOString()
+    };
+    state.mpesaReceipts.push(saved);
+    this.#write(state);
+    return { duplicate: false, receipt: saved };
+  }
+
   findReceipt(codeOrRef) {
     const state = this.#read();
     const q = String(codeOrRef || "").trim().toUpperCase();

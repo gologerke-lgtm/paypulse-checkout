@@ -1,3 +1,4 @@
+import { DarajaClient, parseStkCallback, parseC2bConfirmation } from './daraja.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +20,7 @@ const PORT = Number(process.env.PORT || 8400);
 const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
 const ADMIN_TOKEN = process.env.MERCHANT_ADMIN_TOKEN || 'pp_admin_secret_123';
 
+const daraja = new DarajaClient({ callbackBaseUrl: APP_URL });
 const store = new LedgerStore();
 const gateway = new PaymentGateway(process.env.PAYSTACK_SECRET_KEY);
 const limiter = new RateLimiter({
@@ -270,6 +272,77 @@ export const server = http.createServer(async (req, res) => {
       const merchant = store.getMerchantByToken(token);
       if (!merchant) return sendJson(res, 401, { error: 'Invalid merchant token' });
       return sendJson(res, 200, { merchant });
+    }
+
+    
+    if (req.method === 'POST' && pathname === '/api/daraja/stk-push') {
+      const adminOk = isAuthorizedAdmin(req);
+      const merchantToken = req.headers['x-merchant-token'];
+      const merchant = !adminOk ? store.getMerchantByToken(merchantToken) : null;
+      if (!adminOk && !merchant) {
+        return sendJson(res, 401, { error: 'Unauthorized admin or merchant token' });
+      }
+      const payload = JSON.parse((await readBody(req)) || '{}');
+      try {
+        const stkRes = await daraja.initiateStkPush({
+          phone: payload.phone,
+          amountKes: payload.amountKes,
+          accountRef: payload.accountRef || (merchant ? merchant.businessName : 'PayPulse'),
+          description: payload.description || 'M-Pesa Payment'
+        });
+        // In sandbox simulation mode, optionally auto-record if simulateConfirm is true
+        if (stkRes.simulated && payload.simulateConfirm) {
+          const simCallback = {
+            Body: {
+              stkCallback: {
+                MerchantRequestID: stkRes.MerchantRequestID,
+                CheckoutRequestID: stkRes.CheckoutRequestID,
+                ResultCode: 0,
+                ResultDesc: 'The service request is processed successfully.',
+                CallbackMetadata: {
+                  Item: [
+                    { Name: 'Amount', Value: stkRes.amountKes },
+                    { Name: 'MpesaReceiptNumber', Value: stkRes.mockReceiptCode },
+                    { Name: 'TransactionDate', Value: Number(daraja.formatTimestamp()) },
+                    { Name: 'PhoneNumber', Value: Number(stkRes.phone) }
+                  ]
+                }
+              }
+            }
+          };
+          const parsed = parseStkCallback(simCallback);
+          if (parsed.ok) {
+            store.recordVerifiedMpesaReceipt(parsed.record, payload.note || 'Daraja STK Push');
+          }
+        }
+        return sendJson(res, 200, stkRes);
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/daraja/stk-callback') {
+      const payload = JSON.parse((await readBody(req)) || '{}');
+      const parsed = parseStkCallback(payload);
+      if (!parsed.ok) {
+        return sendJson(res, 200, { ResultCode: 0, ResultDesc: 'Callback logged', detail: parsed.error });
+      }
+      const saved = store.recordVerifiedMpesaReceipt(parsed.record, 'Daraja STK Auto-IPN');
+      return sendJson(res, 200, { ResultCode: 0, ResultDesc: 'Accepted', duplicate: saved.duplicate, code: saved.receipt.code });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/daraja/c2b/validation') {
+      return sendJson(res, 200, { ResultCode: 0, ResultDesc: 'Accepted' });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/daraja/c2b/confirmation') {
+      const payload = JSON.parse((await readBody(req)) || '{}');
+      const parsed = parseC2bConfirmation(payload);
+      if (!parsed.ok) {
+        return sendJson(res, 400, { ResultCode: 'C2B00011', ResultDesc: parsed.error });
+      }
+      const saved = store.recordVerifiedMpesaReceipt(parsed.record, 'Daraja C2B Auto-IPN');
+      return sendJson(res, 200, { ResultCode: 0, ResultDesc: 'Success', duplicate: saved.duplicate, code: saved.receipt.code });
     }
 
     if (req.method === 'POST' && pathname === '/api/admin/reconcile-mpesa') {
