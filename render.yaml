@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: paypulse-checkout
+    runtime: node
+    plan: free
+    buildCommand: npm test
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_TOKEN
+        generateValue: true
