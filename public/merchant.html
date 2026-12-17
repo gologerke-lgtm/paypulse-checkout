@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PayPulse Merchant Portal – M-Pesa Reconciliation & Receipts</title>
+  <style>
+    :root { --bg: #090d16; --card: #111827; --border: #1f2937; --accent: #10b981; --accent2: #38bdf8; --warn: #f59e0b; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+    header { max-width: 1020px; margin: 0 auto; padding: 1.25rem 1.5rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: .75rem; }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 1.5rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1.35rem; }
+    input, textarea { width: 100%; padding: .7rem .85rem; margin: .35rem 0 .85rem; border-radius: 8px; border: 1px solid var(--border); background: #030712; color: var(--text); font-family: inherit; }
+    button { background: var(--accent); color: #052e16; border: none; padding: .8rem 1.1rem; border-radius: 8px; font-weight: 700; cursor: pointer; width: 100%; }
+    button.pro { background: var(--warn); color: #451a03; margin-top: .75rem; }
+    .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; }
+    .pill-free { background: rgba(56,189,248,.15); color: #38bdf8; }
+    .pill-pro { background: rgba(16,185,129,.15); color: #34d399; }
+    .paywall { background: rgba(245,158,11,.12); border: 1px solid #f59e0b; border-radius: 10px; padding: 1rem; margin-top: 1rem; display: none; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>PayPulse Merchant SaaS</strong>
+    <div style="font-size:.9rem;">
+      <a href="/" style="color:var(--accent2);text-decoration:none;margin-right:1rem;">Storefront</a>
+      <a href="/dashboard" style="color:var(--muted);text-decoration:none;">Admin Console &rarr;</a>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div id="onboardingView" class="grid">
+      <div class="card">
+        <h2 style="margin-top:0;">Start Free (5 M-Pesa Receipts)</h2>
+        <p style="color:var(--muted);font-size:.92rem;">Eliminate fake M-Pesa SMS scams and send instant WhatsApp receipts to your customers.</p>
+        <label>Business / Apartment Name</label>
+        <input id="bizName" placeholder="e.g. Kahawa Minimart / Greenview Flats" />
+        <label>Business Email</label>
+        <input id="bizEmail" type="email" placeholder="owner@business.co.ke" />
+        <label>M-Pesa Phone Number</label>
+        <input id="bizPhone" placeholder="0712345678" />
+        <button onclick="registerMerchant()">Create Free Workspace &rarr;</button>
+        <p id="regErr" style="color:#f87171;font-size:.85rem;"></p>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-top:0;">Already Have a Workspace Token?</h2>
+        <p style="color:var(--muted);font-size:.92rem;">Paste your <code>ppm_...</code> merchant token to open your M-Pesa reconciliation desk.</p>
+        <label>Merchant API Token</label>
+        <input id="loginToken" placeholder="ppm_..." />
+        <button style="background:var(--accent2);color:#082f49;" onclick="loginMerchant()">Open My Workspace</button>
+      </div>
+    </div>
+
+    <div id="workspaceView" class="hidden">
+      <div class="card" style="margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
+        <div>
+          <h2 id="wsName" style="margin:0 0 .35rem;">Workspace</h2>
+          <span id="wsPlanBadge" class="pill pill-free">FREE TIER</span>
+          <span id="wsQuotaText" style="color:var(--muted);font-size:.9rem;margin-left:.6rem;"></span>
+          <div style="font-size:.82rem;color:var(--muted);margin-top:.45rem;">Token: <code id="wsTokenShow"></code></div>
+        </div>
+        <div style="min-width:240px;">
+          <button class="pro" onclick="upgradeToPro()">Upgrade to Pro – KES 1,000/mo</button>
+          <button style="background:#1e293b;color:#cbd5e1;margin-top:.5rem;" onclick="logoutMerchant()">Switch Workspace</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Verify & Reconcile M-Pesa SMS</h3>
+        <textarea id="mSms" rows="4" placeholder="Paste raw M-Pesa confirmation SMS here..."></textarea>
+        <input id="mNote" placeholder="Customer / Unit / Order note (optional)" />
+        <button onclick="verifyMerchantSms()">Verify M-Pesa & Generate Receipt</button>
+        <p id="mResult" style="font-size:.92rem;margin-bottom:0;"></p>
+
+        <div id="paywallBox" class="paywall">
+          <strong>Free Limit Reached (5/5 Reconciliations Used)</strong>
+          <p style="margin:.4rem 0 .8rem;font-size:.9rem;">Upgrade to <strong>PayPulse Pro (KES 1,000/month)</strong> via M-Pesa or Card for unlimited reconciliations and WhatsApp receipts.</p>
+          <button class="pro" onclick="upgradeToPro()">Pay KES 1,000 via M-Pesa / Card Now &rarr;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let activeToken = localStorage.getItem('pp_merchant_token') || '';
+    let activeEmail = '';
+
+    async function registerMerchant() {
+      const businessName = document.getElementById('bizName').value.trim();
+      const email = document.getElementById('bizEmail').value.trim();
+      const phone = document.getElementById('bizPhone').value.trim();
+      const res = await fetch('/api/merchants/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessName, email, phone })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('regErr').textContent = data.error || 'Registration failed';
+        return;
+      }
+      localStorage.setItem('pp_merchant_token', data.merchant.apiToken);
+      activeToken = data.merchant.apiToken;
+      loadWorkspace();
+    }
+
+    function loginMerchant() {
+      const tok = document.getElementById('loginToken').value.trim();
+      if (!tok) return;
+      localStorage.setItem('pp_merchant_token', tok);
+      activeToken = tok;
+      loadWorkspace();
+    }
+
+    function logoutMerchant() {
+      localStorage.removeItem('pp_merchant_token');
+      activeToken = '';
+      document.getElementById('workspaceView').classList.add('hidden');
+      document.getElementById('onboardingView').classList.remove('hidden');
+    }
+
+    async function loadWorkspace() {
+      if (!activeToken) return;
+      const res = await fetch('/api/merchants/me', {
+        headers: { 'x-merchant-token': activeToken }
+      });
+      if (!res.ok) {
+        logoutMerchant();
+        return;
+      }
+      const { merchant } = await res.json();
+      activeEmail = merchant.email;
+      document.getElementById('onboardingView').classList.add('hidden');
+      document.getElementById('workspaceView').classList.remove('hidden');
+      document.getElementById('wsName').textContent = merchant.businessName;
+      document.getElementById('wsTokenShow').textContent = merchant.apiToken;
+
+      const badge = document.getElementById('wsPlanBadge');
+      const quota = document.getElementById('wsQuotaText');
+      if (merchant.isProActive) {
+        badge.className = 'pill pill-pro';
+        badge.textContent = 'PRO UNLIMITED';
+        quota.textContent = 'Active until ' + new Date(merchant.proExpiresAt).toLocaleDateString();
+        document.getElementById('paywallBox').style.display = 'none';
+      } else {
+        badge.className = 'pill pill-free';
+        badge.textContent = 'FREE TRIAL';
+        quota.textContent = `${merchant.freeQuotaUsed || 0} / ${merchant.freeQuotaLimit || 5} free receipts used`;
+      }
+    }
+
+    async function verifyMerchantSms() {
+      const smsText = document.getElementById('mSms').value.trim();
+      const note = document.getElementById('mNote').value.trim();
+      const out = document.getElementById('mResult');
+      if (!smsText) return;
+
+      const res = await fetch('/api/admin/reconcile-mpesa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-merchant-token': activeToken },
+        body: JSON.stringify({ smsText, note })
+      });
+      const data = await res.json();
+      if (res.status === 402) {
+        out.style.color = '#fbbf24';
+        out.textContent = data.error;
+        document.getElementById('paywallBox').style.display = 'block';
+        return;
+      }
+      if (!res.ok) {
+        out.style.color = '#f87171';
+        out.textContent = data.error || 'Verification failed';
+        return;
+      }
+      out.style.color = '#34d399';
+      const firstCode = data.parsed && data.parsed[0] ? data.parsed[0].code : null;
+      out.innerHTML = `Verified KES ${data.netTotalKes.toLocaleString()}!` +
+        (firstCode ? ` <a href="/receipt/${firstCode}" target="_blank" style="color:#38bdf8;font-weight:700;">Open & Share WhatsApp Receipt &rarr;</a>` : '');
+      document.getElementById('mSms').value = '';
+      loadWorkspace();
+    }
+
+    async function upgradeToPro() {
+      // Creates/uses a KES 1,000 Pro subscription product via checkout API
+      const prodRes = await fetch('/api/products');
+      const { products } = await prodRes.json();
+      let proProd = (products || []).find((p) => p.priceKes === 1000 && p.name.includes('Pro'));
+      if (!proProd) {
+        const init = await fetch('/api/checkout/initialize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            productId: products[0].id,
+            email: activeEmail,
+channel: 'mobile_money'
+})
+});
+const checkout = await init.json();
+if (checkout.authorizationUrl) window.location.href = checkout.authorizationUrl;
+return;
+}
+const init = await fetch('/api/checkout/initialize', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ productId: proProd.id, email: activeEmail, channel: 'mobile_money' })
+});
+const checkout = await init.json();
+if (checkout.authorizationUrl) window.location.href = checkout.authorizationUrl;
+}
+loadWorkspace();
+
+
+

@@ -1,3 +1,4 @@
+import { reconcileBulkMpesa } from "./mpesaReconcile.js";
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -21,7 +22,9 @@ const DEFAULT_STATE = {
   ],
   transactions: [],
   licenses: [],
-  webhookLogs: []
+  webhookLogs: [],
+  mpesaReceipts: [],
+  merchants: []
 };
 
 export class LedgerStore {
@@ -201,12 +204,124 @@ export class LedgerStore {
     this.#write(state);
   }
 
+  reconcileMpesaBulk(rawText, note = "") {
+    const state = this.#read();
+    state.mpesaReceipts = state.mpesaReceipts || [];
+    const existingCodes = new Set(state.mpesaReceipts.map((r) => r.code));
+    const report = reconcileBulkMpesa(rawText, existingCodes);
+    const now = new Date().toISOString();
+
+    for (const item of report.parsed) {
+      state.mpesaReceipts.push({
+        ...item,
+        note: String(note || "").trim() || null,
+        reconciledAt: now
+      });
+    }
+    this.#write(state);
+    return {
+      addedCount: report.parsed.length,
+      duplicateCount: report.duplicates.length,
+      rejectedCount: report.rejected.length,
+      netTotalKes: report.netTotalKes,
+      parsed: report.parsed,
+      duplicates: report.duplicates,
+      rejected: report.rejected
+    };
+  }
+
+  findReceipt(codeOrRef) {
+    const state = this.#read();
+    const q = String(codeOrRef || "").trim().toUpperCase();
+    const mpesa = (state.mpesaReceipts || []).find((r) => r.code === q);
+    if (mpesa) return { source: "mpesa", receipt: mpesa };
+    const tx = (state.transactions || []).find((t) => t.reference.toUpperCase() === q && t.status === "success");
+    if (tx) return { source: "checkout", receipt: tx };
+    return null;
+  }
+
+  
+  registerMerchant({ businessName, email, phone }) {
+    const state = this.#read();
+    state.merchants = state.merchants || [];
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!businessName || !normalizedEmail) {
+      throw new Error('businessName and email are required');
+    }
+    const existing = state.merchants.find((m) => m.email === normalizedEmail);
+    if (existing) return existing;
+
+    const merchant = {
+      id: 'mer_' + crypto.randomBytes(6).toString('hex'),
+      apiToken: 'ppm_' + crypto.randomBytes(16).toString('hex'),
+      businessName: String(businessName).trim(),
+      email: normalizedEmail,
+      phone: String(phone || '').trim(),
+      plan: 'free',
+      freeQuotaUsed: 0,
+      freeQuotaLimit: 5,
+      proExpiresAt: null,
+      createdAt: new Date().toISOString()
+    };
+    state.merchants.push(merchant);
+    this.#write(state);
+    return merchant;
+  }
+
+  getMerchantByToken(token) {
+    if (!token) return null;
+    const state = this.#read();
+    const m = (state.merchants || []).find((x) => x.apiToken === token);
+    if (!m) return null;
+    const isProActive = m.plan === 'pro' && m.proExpiresAt && new Date(m.proExpiresAt) > new Date();
+    return { ...m, isProActive };
+  }
+
+  upgradeMerchantToPro(email, days = 30) {
+    const state = this.#read();
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const m = (state.merchants || []).find((x) => x.email === normalizedEmail);
+    if (!m) return null;
+    const base = m.proExpiresAt && new Date(m.proExpiresAt) > new Date() ? new Date(m.proExpiresAt) : new Date();
+    base.setDate(base.getDate() + days);
+    m.plan = 'pro';
+    m.proExpiresAt = base.toISOString();
+    this.#write(state);
+    return m;
+  }
+
+  consumeMerchantQuota(merchantId, count = 1) {
+    const state = this.#read();
+    const m = (state.merchants || []).find((x) => x.id === merchantId);
+    if (!m) return { allowed: false, reason: 'Merchant not found' };
+    const isPro = m.plan === 'pro' && m.proExpiresAt && new Date(m.proExpiresAt) > new Date();
+    if (isPro) return { allowed: true, plan: 'pro' };
+    if ((m.freeQuotaUsed || 0) + count > (m.freeQuotaLimit || 5)) {
+      return {
+        allowed: false,
+        plan: 'free',
+        used: m.freeQuotaUsed,
+        limit: m.freeQuotaLimit,
+        reason: 'Free tier limit (5 reconciliations) reached. Upgrade to Pro (KES 1,000/mo) for unlimited access.'
+      };
+    }
+    m.freeQuotaUsed = (m.freeQuotaUsed || 0) + count;
+    this.#write(state);
+    return { allowed: true, plan: 'free', remaining: m.freeQuotaLimit - m.freeQuotaUsed };
+  }
+
   getDashboardStats() {
     const state = this.#read();
     const paid = state.transactions.filter((t) => t.status === 'success');
     const totalRevenueKes = paid.reduce((sum, t) => sum + t.amountKes, 0);
+    const mpesaList = state.mpesaReceipts || [];
+    const mpesaReconciledKes = mpesaList.reduce((sum, r) => sum + (r.isReversal ? -r.amountKes : r.amountKes), 0);
     return {
       totalRevenueKes,
+      mpesaReconciledKes,
+      mpesaCount: mpesaList.length,
+      merchantCount: (state.merchants || []).length,
+      recentMpesaReceipts: mpesaList.slice(-20).reverse(),
       totalSales: paid.length,
       pendingCount: state.transactions.filter((t) => t.status === 'pending').length,
       activeLicenses: state.licenses.filter((l) => l.status === 'active').length,

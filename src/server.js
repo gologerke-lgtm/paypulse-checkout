@@ -254,7 +254,102 @@ export const server = http.createServer(async (req, res) => {
       }
     }
 
-    return sendJson(res, 404, { error: 'Route not found' });
+    return
+    if (req.method === 'POST' && pathname === '/api/merchants/register') {
+      const payload = JSON.parse((await readBody(req)) || '{}');
+      try {
+        const merchant = store.registerMerchant(payload);
+        return sendJson(res, 201, { merchant });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+
+    if (req.method === 'GET' && pathname === '/api/merchants/me') {
+      const token = req.headers['x-merchant-token'] || url.searchParams.get('token');
+      const merchant = store.getMerchantByToken(token);
+      if (!merchant) return sendJson(res, 401, { error: 'Invalid merchant token' });
+      return sendJson(res, 200, { merchant });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/reconcile-mpesa') {
+      const adminOk = isAuthorizedAdmin(req);
+      const merchantToken = req.headers['x-merchant-token'];
+      const merchant = !adminOk ? store.getMerchantByToken(merchantToken) : null;
+      if (!adminOk && !merchant) {
+        return sendJson(res, 401, { error: 'Unauthorized admin or merchant token' });
+      }
+      const payload = JSON.parse((await readBody(req)) || '{}');
+      if (!payload.smsText) return sendJson(res, 400, { error: 'smsText is required' });
+
+      if (merchant) {
+        const quota = store.consumeMerchantQuota(merchant.id, 1);
+        if (!quota.allowed) {
+          return sendJson(res, 402, {
+            error: quota.reason,
+            upgradeRequired: true,
+            upgradePriceKes: 1000,
+            merchantEmail: merchant.email
+          });
+        }
+      }
+
+      const result = store.reconcileMpesaBulk(payload.smsText, payload.note || (merchant ? merchant.businessName : ''));
+      return sendJson(res, 200, result);
+    }
+
+    if (req.method === 'GET' && pathname.startsWith('/api/receipts/')) {
+      const code = decodeURIComponent(pathname.slice('/api/receipts/'.length));
+      const found = store.findReceipt(code);
+      if (!found) return sendJson(res, 404, { verified: false, error: 'Receipt not found' });
+      return sendJson(res, 200, { verified: true, ...found });
+    }
+
+    if (req.method === 'GET' && pathname.startsWith('/receipt/')) {
+      const code = decodeURIComponent(pathname.slice('/receipt/'.length));
+      const found = store.findReceipt(code);
+      if (!found) return sendHtml(res, 404, '<h1>Receipt not found or unverified</h1>');
+      const r = found.receipt;
+      const amount = Number(r.amountKes || 0).toLocaleString();
+      const refCode = r.code || r.reference;
+      const payer = r.counterparty || r.email || 'Verified Customer';
+      const channel = r.channel || 'MPESA';
+      const hash = r.receiptHash || r.id || 'VERIFIED';
+      const shareText = encodeURIComponent(`Payment Confirmed: KES ${amount} (Ref: ${refCode}). Verify receipt: ${APP_URL}/receipt/${refCode}`);
+      return sendHtml(res, 200, `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Official Receipt ${refCode} – PayPulse</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0b0f19; color: #f1f5f9; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1rem; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 16px; max-width: 440px; width: 100%; padding: 2rem; box-shadow: 0 20px 40px rgba(0,0,0,.45); }
+    .badge { display: inline-block; background: #064e3b; color: #34d399; padding: 5px 14px; border-radius: 999px; font-size: .8rem; font-weight: 700; letter-spacing: .04em; }
+    .amount { font-size: 2.25rem; font-weight: 800; margin: .75rem 0 .25rem; color: #fff; }
+    .row { display: flex; justify-content: space-between; padding: .65rem 0; border-bottom: 1px solid #1f2937; font-size: .92rem; }
+    .row span:first-child { color: #94a3b8; }
+    .hash { background: #030712; border: 1px dashed #38bdf8; color: #38bdf8; padding: .75rem; border-radius: 10px; font-family: monospace; text-align: center; margin: 1.25rem 0; font-size: .9rem; }
+    .btn { display: block; text-align: center; background: #22c55e; color: #052e16; font-weight: 700; text-decoration: none; padding: .9rem; border-radius: 10px; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">✓ VERIFIED PAYMENT RECEIPT</span>
+    <div class="amount">KES ${amount}</div>
+    <p style="color:#94a3b8;margin-top:0">Official Digital Proof of Payment</p>
+    <div class="row"><span>M-Pesa / Ref Code</span><strong>${refCode}</strong></div>
+    <div class="row"><span>Payer / Account</span><strong>${payer}</strong></div>
+    <div class="row"><span>Channel</span><strong>${channel}</strong></div>
+    ${r.accountRef ? `<div class="row"><span>Account No.</span><strong>${r.accountRef}</strong></div>` : ''}
+    ${r.timestampRaw ? `<div class="row"><span>M-Pesa Time</span><strong>${r.timestampRaw}</strong></div>` : ''}
+    <div class="hash">Verification Seal: ${hash}</div>
+    <a class="btn" href="https://wa.me{shareText}" target="_blank">Share Receipt on WhatsApp &rarr;</a>
+  </div>
+</body>
+</html>`);
+    }
+ sendJson(res, 404, { error: 'Route not found' });
   } catch (err) {
     return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
   }

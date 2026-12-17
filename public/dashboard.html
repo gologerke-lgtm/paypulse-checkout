@@ -3,43 +3,72 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Merchant Dashboard — PayPulse Checkout</title>
+  <title>Merchant Dashboard – PayPulse Checkout & M-Pesa Recon</title>
   <style>
     :root { --bg: #090d16; --card: #111827; --border: #1f2937; --accent: #10b981; --accent2: #38bdf8; --text: #f8fafc; --muted: #94a3b8; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
-    header { max-width: 1120px; margin: 0 auto; padding: 1.25rem 1.5rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 1.5rem; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    header { max-width: 1180px; margin: 0 auto; padding: 1.25rem 1.5rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: .75rem; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 1.5rem; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; }
-    .stat-val { font-size: 1.8rem; font-weight: 800; color: var(--accent); margin-top: .25rem; }
-    .two-col { display: grid; grid-template-columns: 1fr 1.6fr; gap: 1.5rem; }
-    @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+    .stat-val { font-size: 1.65rem; font-weight: 800; color: var(--accent); margin-top: .25rem; }
+    .two-col { display: grid; grid-template-columns: 1fr 1.6fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+    @media (max-width: 860px) { .two-col { grid-template-columns: 1fr; } }
     input, textarea { width: 100%; padding: .65rem .8rem; margin: .35rem 0 .8rem; border-radius: 8px; border: 1px solid var(--border); background: #030712; color: var(--text); font-family: inherit; }
     button { background: var(--accent); color: #052e16; border: none; padding: .75rem 1.1rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    button:hover { opacity: .92; }
     table { width: 100%; border-collapse: collapse; font-size: .88rem; }
     th, td { text-align: left; padding: .65rem .5rem; border-bottom: 1px solid var(--border); }
     th { color: var(--muted); font-weight: 600; }
     .pill-ok { background: rgba(16,185,129,.15); color: #34d399; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
     .pill-pend { background: rgba(245,158,11,.15); color: #fbbf24; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+    a.rcpt-link { color: var(--accent2); text-decoration: none; font-weight: 600; }
+    a.rcpt-link:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   <header>
-    <strong>PayPulse Merchant Console</strong>
-    <div style="display:flex;gap:.75rem;align-items:center;">
+    <strong>PayPulse Merchant & M-Pesa Reconciliation Console</strong>
+    <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
       <input id="tokenInput" type="password" value="pp_admin_secret_123" style="margin:0;width:210px;" placeholder="Admin Token" />
-      <button onclick="refreshDashboard()">Load Stats</button>
+      <button type="button" onclick="refreshDashboard()">Load Stats</button>
+      <a href="/merchant" style="color:#34d399;text-decoration:none;font-size:.9rem;">Merchant Portal &rarr;</a>
       <a href="/" style="color:var(--accent2);text-decoration:none;font-size:.9rem;">Storefront &rarr;</a>
     </div>
   </header>
 
   <div class="wrap">
     <div class="stats">
-      <div class="card"><div style="color:var(--muted);font-size:.85rem;">Total Revenue</div><div class="stat-val" id="revVal">KES 0</div></div>
+      <div class="card"><div style="color:var(--muted);font-size:.85rem;">Checkout Revenue</div><div class="stat-val" id="revVal">KES 0</div></div>
+      <div class="card"><div style="color:var(--muted);font-size:.85rem;">M-Pesa Reconciled</div><div class="stat-val" id="mpesaVal" style="color:#34d399;">KES 0</div></div>
       <div class="card"><div style="color:var(--muted);font-size:.85rem;">Completed Sales</div><div class="stat-val" id="salesVal">0</div></div>
       <div class="card"><div style="color:var(--muted);font-size:.85rem;">Active Licenses</div><div class="stat-val" id="licVal" style="color:var(--accent2);">0</div></div>
       <div class="card"><div style="color:var(--muted);font-size:.85rem;">Pending Checkouts</div><div class="stat-val" id="pendVal" style="color:#fbbf24;">0</div></div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h3 style="margin-top:0;">Reconcile M-Pesa SMS</h3>
+        <label>Paste M-Pesa Confirmation SMS (Single or Bulk)</label>
+        <textarea id="smsInput" rows="5" placeholder="TJ84K9L2M1 Confirmed. You have received Ksh1,500.00 from JANE WANJIKU 0712345678 on 17/12/26 at 9:15 AM..."></textarea>
+        <label>Shift / Order / Unit Note (Optional)</label>
+        <input id="smsNote" placeholder="e.g. Morning Shop Sales or House B4 Rent" />
+        <button type="button" style="width:100%;background:var(--accent2);color:#082f49;" onclick="reconcileSms()">Verify & Reconcile M-Pesa</button>
+        <p id="reconMsg" style="font-size:.88rem;color:var(--accent2);margin-bottom:0;"></p>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Verified M-Pesa Receipts (Anti-Fraud Ledger)</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>M-Pesa Code</th><th>Payer / Account</th><th>Channel</th><th>Amount</th><th>Digital Receipt</th></tr>
+            </thead>
+            <tbody id="mpesaBody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
     <div class="two-col">
@@ -53,12 +82,12 @@
         <textarea id="pDesc" rows="3" placeholder="What does the buyer unlock immediately after paying?"></textarea>
         <label>Download / Access URL</label>
         <input id="pUrl" placeholder="https://github.com" />
-        <button style="width:100%;" onclick="createProduct()">Publish Product</button>
+        <button type="button" style="width:100%;" onclick="createProduct()">Publish Product</button>
         <p id="createMsg" style="font-size:.85rem;color:var(--accent);"></p>
       </div>
 
       <div class="card">
-        <h3 style="margin-top:0;">Recent Transactions &amp; Issued Licenses</h3>
+        <h3 style="margin-top:0;">Recent Checkout Transactions & Licenses</h3>
         <div style="overflow-x:auto;">
           <table>
             <thead>
@@ -77,58 +106,109 @@
     }
 
     async function refreshDashboard() {
-      const res = await fetch('/api/admin/stats', {
-        headers: { 'x-admin-token': getToken() }
-      });
-      if (!res.ok) {
-        alert('Invalid Admin Token');
-        return;
-      }
-      const data = await res.json();
-      document.getElementById('revVal').textContent = `KES ${data.totalRevenueKes.toLocaleString()}`;
-      document.getElementById('salesVal').textContent = data.totalSales;
-      document.getElementById('licVal').textContent = data.activeLicenses;
-      document.getElementById('pendVal').textContent = data.pendingCount;
+      try {
+        const res = await fetch('/api/admin/stats', {
+          headers: { 'x-admin-token': getToken() }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById('revVal').textContent = 'KES ' + Number(data.totalRevenueKes || 0).toLocaleString();
+        document.getElementById('mpesaVal').textContent = 'KES ' + Number(data.mpesaReconciledKes || 0).toLocaleString();
+        document.getElementById('salesVal').textContent = data.totalSales || 0;
+        document.getElementById('licVal').textContent = data.activeLicenses || 0;
+        document.getElementById('pendVal').textContent = data.pendingCount || 0;
 
-      const tbody = document.getElementById('txBody');
-      tbody.innerHTML = data.recentTransactions.map(t => `
-        <tr>
-          <td><code>${t.reference.slice(0, 14)}...</code></td>
-          <td>${t.email}</td>
-          <td>KES ${t.amountKes.toLocaleString()}</td>
-          <td><span class="${t.status === 'success' ? 'pill-ok' : 'pill-pend'}">${t.status}</span></td>
-          <td><code>${t.licenseKey || '—'}</code></td>
-        </tr>
-      `).join('') || '<tr><td colspan="5" style="color:var(--muted);">No transactions yet.</td></tr>';
+        const mpesaBody = document.getElementById('mpesaBody');
+        const mpesaList = data.recentMpesaReceipts || [];
+        mpesaBody.innerHTML = mpesaList.map((r) =>
+          '<tr>' +
+          '<td><code>' + r.code + '</code></td>' +
+          '<td>' + (r.counterparty || '-') + (r.senderPhone ? '<br><small style="color:var(--muted)">' + r.senderPhone + '</small>' : '') + '</td>' +
+          '<td><span class="pill-ok">' + r.channel + '</span></td>' +
+          '<td>KES ' + Number(r.amountKes).toLocaleString() + '</td>' +
+          '<td><a class="rcpt-link" href="/receipt/' + r.code + '" target="_blank">Receipt &rarr;</a></td>' +
+          '</tr>'
+        ).join('') || '<tr><td colspan="5" style="color:var(--muted);">No M-Pesa SMS reconciled yet. Paste one on the left to verify.</td></tr>';
+
+        const tbody = document.getElementById('txBody');
+        tbody.innerHTML = (data.recentTransactions || []).map((tx) =>
+          '<tr>' +
+          '<td><code>' + tx.reference + '</code></td>' +
+          '<td>' + tx.email + '</td>' +
+          '<td>KES ' + Number(tx.amountKes).toLocaleString() + '</td>' +
+          '<td><span class="' + (tx.status === 'success' ? 'pill-ok' : 'pill-pend') + '">' + tx.status + '</span></td>' +
+          '<td><code>' + (tx.licenseKey || '-') + '</code></td>' +
+          '</tr>'
+        ).join('') || '<tr><td colspan="5" style="color:var(--muted);">No checkout transactions yet.</td></tr>';
+      } catch (err) {
+        console.error(err);
+      }
     }
 
-    async function createProduct() {
-      const name = document.getElementById('pName').value.trim();
-      const priceKes = Number(document.getElementById('pPrice').value);
-      const description = document.getElementById('pDesc').value.trim();
-      const downloadUrl = document.getElementById('pUrl').value.trim();
+    async function reconcileSms() {
+      const smsText = document.getElementById('smsInput').value.trim();
+      const note = document.getElementById('smsNote').value.trim();
+      const msg = document.getElementById('reconMsg');
+      if (!smsText) {
+        msg.style.color = '#fbbf24';
+        msg.textContent = 'Paste an M-Pesa SMS first.';
+        return;
+      }
 
-      const res = await fetch('/api/admin/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-token': getToken() },
-        body: JSON.stringify({ name, priceKes, description, downloadUrl })
-      });
-      const data = await res.json();
-      const msg = document.getElementById('createMsg');
-      if (!res.ok) {
+      msg.style.color = '#38bdf8';
+      msg.textContent = 'Verifying M-Pesa SMS...';
+
+      try {
+        const res = await fetch('/api/admin/reconcile-mpesa', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-admin-token': getToken() },
+          body: JSON.stringify({ smsText, note })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          msg.style.color = '#f87171';
+          msg.textContent = data.error || 'Failed to reconcile SMS';
+          return;
+        }
+        msg.style.color = '#34d399';
+        msg.textContent = 'Verified: ' + data.addedCount + ' (KES ' + Number(data.netTotalKes || 0).toLocaleString() + ') | Duplicates: ' + data.duplicateCount + ' | Rejected: ' + data.rejectedCount;
+        document.getElementById('smsInput').value = '';
+        await refreshDashboard();
+      } catch (err) {
         msg.style.color = '#f87171';
-        msg.textContent = data.error || 'Failed to create product';
-        return;
+        msg.textContent = 'Network error: ' + err.message;
       }
-      msg.style.color = '#34d399';
-      msg.textContent = `Published "${data.product.name}" (slug: ${data.product.slug})`;
-      document.getElementById('pName').value = '';
-      document.getElementById('pPrice').value = '';
-      document.getElementById('pDesc').value = '';
-      refreshDashboard();
     }
 
-    refreshDashboard();
+async function createProduct() {
+const name = document.getElementById('pName').value.trim();
+const priceKes = Number(document.getElementById('pPrice').value);
+const description = document.getElementById('pDesc').value.trim();
+const downloadUrl = document.getElementById('pUrl').value.trim();
+const res = await fetch('/api/admin/products', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json', 'x-admin-token': getToken() },
+body: JSON.stringify({ name, priceKes, description, downloadUrl })
+});
+const data = await res.json();
+const msg = document.getElementById('createMsg');
+if (!res.ok) {
+msg.style.color = '#f87171';
+msg.textContent = data.error || 'Failed to create product';
+return;
+}
+msg.style.color = '#34d399';
+msg.textContent = 'Published "' + data.product.name + '" (slug: ' + data.product.slug + ')';
+document.getElementById('pName').value = '';
+document.getElementById('pPrice').value = '';
+document.getElementById('pDesc').value = '';
+await refreshDashboard();
+}
+refreshDashboard();
+
+
+
+
   </script>
 </body>
 </html>
