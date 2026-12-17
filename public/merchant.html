@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>PayPulse Merchant Portal – M-Pesa Reconciliation & Receipts</title>
+  <title>PayPulse Merchant Portal – Daraja STK Push & M-Pesa Receipts</title>
   <style>
     :root { --bg: #090d16; --card: #111827; --border: #1f2937; --accent: #10b981; --accent2: #38bdf8; --warn: #f59e0b; --text: #f8fafc; --muted: #94a3b8; }
     * { box-sizing: border-box; }
@@ -19,6 +19,8 @@
     .pill-free { background: rgba(56,189,248,.15); color: #38bdf8; }
     .pill-pro { background: rgba(16,185,129,.15); color: #34d399; }
     .paywall { background: rgba(245,158,11,.12); border: 1px solid #f59e0b; border-radius: 10px; padding: 1rem; margin-top: 1rem; display: none; }
+    .chk-row { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--muted); margin-bottom: .85rem; }
+    .chk-row input { width: auto; margin: 0; }
     .hidden { display: none; }
   </style>
 </head>
@@ -35,23 +37,23 @@
     <div id="onboardingView" class="grid">
       <div class="card">
         <h2 style="margin-top:0;">Start Free (5 M-Pesa Receipts)</h2>
-        <p style="color:var(--muted);font-size:.92rem;">Eliminate fake M-Pesa SMS scams and send instant WhatsApp receipts to your customers.</p>
+        <p style="color:var(--muted);font-size:.92rem;">Send M-Pesa STK prompts, stop fake SMS scams, and send instant WhatsApp receipts.</p>
         <label>Business / Apartment Name</label>
         <input id="bizName" placeholder="e.g. Kahawa Minimart / Greenview Flats" />
         <label>Business Email</label>
         <input id="bizEmail" type="email" placeholder="owner@business.co.ke" />
         <label>M-Pesa Phone Number</label>
         <input id="bizPhone" placeholder="0712345678" />
-        <button onclick="registerMerchant()">Create Free Workspace &rarr;</button>
+        <button type="button" onclick="registerMerchant()">Create Free Workspace &rarr;</button>
         <p id="regErr" style="color:#f87171;font-size:.85rem;"></p>
       </div>
 
       <div class="card">
         <h2 style="margin-top:0;">Already Have a Workspace Token?</h2>
-        <p style="color:var(--muted);font-size:.92rem;">Paste your <code>ppm_...</code> merchant token to open your M-Pesa reconciliation desk.</p>
+        <p style="color:var(--muted);font-size:.92rem;">Paste your <code>ppm_...</code> merchant token to open your M-Pesa desk.</p>
         <label>Merchant API Token</label>
         <input id="loginToken" placeholder="ppm_..." />
-        <button style="background:var(--accent2);color:#082f49;" onclick="loginMerchant()">Open My Workspace</button>
+        <button type="button" style="background:var(--accent2);color:#082f49;" onclick="loginMerchant()">Open My Workspace</button>
       </div>
     </div>
 
@@ -64,22 +66,40 @@
           <div style="font-size:.82rem;color:var(--muted);margin-top:.45rem;">Token: <code id="wsTokenShow"></code></div>
         </div>
         <div style="min-width:240px;">
-          <button class="pro" onclick="upgradeToPro()">Upgrade to Pro – KES 1,000/mo</button>
-          <button style="background:#1e293b;color:#cbd5e1;margin-top:.5rem;" onclick="logoutMerchant()">Switch Workspace</button>
+          <button type="button" class="pro" onclick="upgradeToPro()">Upgrade to Pro – KES 1,000/mo</button>
+          <button type="button" style="background:#1e293b;color:#cbd5e1;margin-top:.5rem;" onclick="logoutMerchant()">Switch Workspace</button>
         </div>
       </div>
 
-      <div class="card">
-        <h3 style="margin-top:0;">Verify & Reconcile M-Pesa SMS</h3>
-        <textarea id="mSms" rows="4" placeholder="Paste raw M-Pesa confirmation SMS here..."></textarea>
-        <input id="mNote" placeholder="Customer / Unit / Order note (optional)" />
-        <button onclick="verifyMerchantSms()">Verify M-Pesa & Generate Receipt</button>
-        <p id="mResult" style="font-size:.92rem;margin-bottom:0;"></p>
+      <div class="grid">
+        <div class="card" style="border-color:#065f46;">
+          <h3 style="margin-top:0;color:#34d399;">Send M-Pesa STK Prompt</h3>
+          <label>Customer Phone Number</label>
+          <input id="mStkPhone" placeholder="0712345678" />
+          <label>Amount (KES)</label>
+          <input id="mStkAmount" type="number" placeholder="1200" />
+          <label>Account / House / Order Ref</label>
+          <input id="mStkRef" placeholder="e.g. HSE-B4 or ORDER-12" />
+          <label class="chk-row">
+            <input id="mStkSim" type="checkbox" checked />
+            <span>Sandbox: Simulate instant PIN confirmation</span>
+          </label>
+          <button type="button" onclick="sendMerchantStk()">Send STK Prompt Now &rarr;</button>
+          <p id="mStkMsg" style="font-size:.9rem;margin-bottom:0;"></p>
+        </div>
 
-        <div id="paywallBox" class="paywall">
-          <strong>Free Limit Reached (5/5 Reconciliations Used)</strong>
-          <p style="margin:.4rem 0 .8rem;font-size:.9rem;">Upgrade to <strong>PayPulse Pro (KES 1,000/month)</strong> via M-Pesa or Card for unlimited reconciliations and WhatsApp receipts.</p>
-          <button class="pro" onclick="upgradeToPro()">Pay KES 1,000 via M-Pesa / Card Now &rarr;</button>
+        <div class="card">
+          <h3 style="margin-top:0;">Verify & Reconcile M-Pesa SMS</h3>
+          <textarea id="mSms" rows="4" placeholder="Paste raw M-Pesa confirmation SMS here..."></textarea>
+          <input id="mNote" placeholder="Customer / Unit / Order note (optional)" />
+          <button type="button" style="background:var(--accent2);color:#082f49;" onclick="verifyMerchantSms()">Verify M-Pesa & Generate Receipt</button>
+          <p id="mResult" style="font-size:.92rem;margin-bottom:0;"></p>
+
+          <div id="paywallBox" class="paywall">
+            <strong>Free Limit Reached (5/5 Reconciliations Used)</strong>
+            <p style="margin:.4rem 0 .8rem;font-size:.9rem;">Upgrade to <strong>PayPulse Pro (KES 1,000/month)</strong> via M-Pesa or Card for unlimited reconciliations and WhatsApp receipts.</p>
+            <button type="button" class="pro" onclick="upgradeToPro()">Pay KES 1,000 via M-Pesa / Card Now &rarr;</button>
+          </div>
         </div>
       </div>
     </div>
@@ -149,60 +169,73 @@
       } else {
         badge.className = 'pill pill-free';
         badge.textContent = 'FREE TRIAL';
-        quota.textContent = `${merchant.freeQuotaUsed || 0} / ${merchant.freeQuotaLimit || 5} free receipts used`;
+        quota.textContent = (merchant.freeQuotaUsed || 0) + ' / ' + (merchant.freeQuotaLimit || 5) + ' free receipts used';
       }
     }
 
-    async function verifyMerchantSms() {
-      const smsText = document.getElementById('mSms').value.trim();
-      const note = document.getElementById('mNote').value.trim();
-      const out = document.getElementById('mResult');
-      if (!smsText) return;
+    async function sendMerchantStk() {
+      const phone = document.getElementById('mStkPhone').value.trim();
+      const amountKes = Number(document.getElementById('mStkAmount').value);
+      const accountRef = document.getElementById('mStkRef').value.trim() || 'PayPulse';
+      const simulateConfirm = document.getElementById('mStkSim').checked;
+      const out = document.getElementById('mStkMsg');
 
-      const res = await fetch('/api/admin/reconcile-mpesa', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-merchant-token': activeToken },
-        body: JSON.stringify({ smsText, note })
-      });
-      const data = await res.json();
-      if (res.status === 402) {
-        out.style.color = '#fbbf24';
-        out.textContent = data.error;
-        document.getElementById('paywallBox').style.display = 'block';
-        return;
-      }
-      if (!res.ok) {
-        out.style.color = '#f87171';
-        out.textContent = data.error || 'Verification failed';
-        return;
-      }
-      out.style.color = '#34d399';
-      const firstCode = data.parsed && data.parsed[0] ? data.parsed[0].code : null;
-      out.innerHTML = `Verified KES ${data.netTotalKes.toLocaleString()}!` +
-        (firstCode ? ` <a href="/receipt/${firstCode}" target="_blank" style="color:#38bdf8;font-weight:700;">Open & Share WhatsApp Receipt &rarr;</a>` : '');
-      document.getElementById('mSms').value = '';
-      loadWorkspace();
-    }
-
-    async function upgradeToPro() {
-      // Creates/uses a KES 1,000 Pro subscription product via checkout API
-      const prodRes = await fetch('/api/products');
-      const { products } = await prodRes.json();
-      let proProd = (products || []).find((p) => p.priceKes === 1000 && p.name.includes('Pro'));
-      if (!proProd) {
-        const init = await fetch('/api/checkout/initialize', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            productId: products[0].id,
-            email: activeEmail,
-channel: 'mobile_money'
-})
-});
-const checkout = await init.json();
-if (checkout.authorizationUrl) window.location.href = checkout.authorizationUrl;
+      if (!phone || !amountKes) {
+out.style.color = '#fbbf24';
+out.textContent = 'Enter customer phone and amount.';
 return;
 }
+out.style.color = '#38bdf8';
+out.textContent = 'Sending M-Pesa STK prompt to ' + phone + '...';
+const res = await fetch('/api/daraja/stk-push', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json', 'x-merchant-token': activeToken },
+body: JSON.stringify({ phone, amountKes, accountRef, simulateConfirm, note: accountRef })
+});
+const data = await res.json();
+if (!res.ok) {
+out.style.color = '#f87171';
+out.textContent = data.error || 'STK Push failed';
+return;
+}
+out.style.color = '#34d399';
+out.innerHTML = (data.CustomerMessage || 'STK Prompt sent!') +
+(data.mockReceiptCode && simulateConfirm ? ' Open & Share Receipt →' : '');
+document.getElementById('mStkAmount').value = '';
+}
+async function verifyMerchantSms() {
+const smsText = document.getElementById('mSms').value.trim();
+const note = document.getElementById('mNote').value.trim();
+const out = document.getElementById('mResult');
+if (!smsText) return;
+const res = await fetch('/api/admin/reconcile-mpesa', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json', 'x-merchant-token': activeToken },
+body: JSON.stringify({ smsText, note })
+});
+const data = await res.json();
+if (res.status === 402) {
+out.style.color = '#fbbf24';
+out.textContent = data.error;
+document.getElementById('paywallBox').style.display = 'block';
+return;
+}
+if (!res.ok) {
+out.style.color = '#f87171';
+out.textContent = data.error || 'Verification failed';
+return;
+}
+out.style.color = '#34d399';
+const firstCode = data.parsed && data.parsed[0] ? data.parsed[0].code : null;
+out.innerHTML = 'Verified KES ' + data.netTotalKes.toLocaleString() + '!' +
+(firstCode ? ' Open & Share WhatsApp Receipt →' : '');
+document.getElementById('mSms').value = '';
+loadWorkspace();
+}
+async function upgradeToPro() {
+const prodRes = await fetch('/api/products');
+const { products } = await prodRes.json();
+let proProd = (products || []).find((p) => p.priceKes === 1000 && p.name.includes('Pro')) || products[0];
 const init = await fetch('/api/checkout/initialize', {
 method: 'POST',
 headers: { 'Content-Type': 'application/json' },

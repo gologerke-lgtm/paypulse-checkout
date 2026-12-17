@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Merchant Dashboard – PayPulse Checkout & M-Pesa Recon</title>
+  <title>Merchant Dashboard – PayPulse Checkout, Daraja STK & M-Pesa Recon</title>
   <style>
     :root { --bg: #090d16; --card: #111827; --border: #1f2937; --accent: #10b981; --accent2: #38bdf8; --text: #f8fafc; --muted: #94a3b8; }
     * { box-sizing: border-box; }
@@ -25,11 +25,13 @@
     .pill-pend { background: rgba(245,158,11,.15); color: #fbbf24; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
     a.rcpt-link { color: var(--accent2); text-decoration: none; font-weight: 600; }
     a.rcpt-link:hover { text-decoration: underline; }
+    .chk-row { display: flex; align-items: center; gap: .5rem; font-size: .84rem; color: var(--muted); margin-bottom: .8rem; }
+    .chk-row input { width: auto; margin: 0; }
   </style>
 </head>
 <body>
   <header>
-    <strong>PayPulse Merchant & M-Pesa Reconciliation Console</strong>
+    <strong>PayPulse Merchant & Daraja M-Pesa Console</strong>
     <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
       <input id="tokenInput" type="password" value="pp_admin_secret_123" style="margin:0;width:210px;" placeholder="Admin Token" />
       <button type="button" onclick="refreshDashboard()">Load Stats</button>
@@ -48,14 +50,34 @@
     </div>
 
     <div class="two-col">
-      <div class="card">
-        <h3 style="margin-top:0;">Reconcile M-Pesa SMS</h3>
-        <label>Paste M-Pesa Confirmation SMS (Single or Bulk)</label>
-        <textarea id="smsInput" rows="5" placeholder="TJ84K9L2M1 Confirmed. You have received Ksh1,500.00 from JANE WANJIKU 0712345678 on 17/12/26 at 9:15 AM..."></textarea>
-        <label>Shift / Order / Unit Note (Optional)</label>
-        <input id="smsNote" placeholder="e.g. Morning Shop Sales or House B4 Rent" />
-        <button type="button" style="width:100%;background:var(--accent2);color:#082f49;" onclick="reconcileSms()">Verify & Reconcile M-Pesa</button>
-        <p id="reconMsg" style="font-size:.88rem;color:var(--accent2);margin-bottom:0;"></p>
+      <div style="display:flex;flex-direction:column;gap:1.5rem;">
+        <!-- Live Daraja STK Push Card -->
+        <div class="card" style="border-color:#065f46;">
+          <h3 style="margin-top:0;color:#34d399;">Send M-Pesa STK Prompt</h3>
+          <label>Customer M-Pesa Phone</label>
+          <input id="stkPhone" placeholder="0712345678" />
+          <label>Amount (KES)</label>
+          <input id="stkAmount" type="number" placeholder="1500" />
+          <label>Account / House / Order Ref</label>
+          <input id="stkRef" placeholder="e.g. HSE-B4 or ORDER-102" />
+          <label class="chk-row">
+            <input id="stkSimConfirm" type="checkbox" checked />
+            <span>Sandbox: Simulate instant customer PIN confirmation</span>
+          </label>
+          <button type="button" style="width:100%;" onclick="sendStkPush()">Send STK Push Now &rarr;</button>
+          <p id="stkMsg" style="font-size:.88rem;color:#34d399;margin-bottom:0;"></p>
+        </div>
+
+        <!-- Bulk M-Pesa SMS Reconciler Card -->
+        <div class="card">
+          <h3 style="margin-top:0;">Reconcile M-Pesa SMS</h3>
+          <label>Paste M-Pesa Confirmation SMS (Single or Bulk)</label>
+          <textarea id="smsInput" rows="4" placeholder="TJ84K9L2M1 Confirmed. You have received Ksh1,500.00 from JANE WANJIKU 0712345678 on 17/12/26 at 9:15 AM..."></textarea>
+          <label>Shift / Order / Unit Note (Optional)</label>
+          <input id="smsNote" placeholder="e.g. Morning Shop Sales or House B4 Rent" />
+          <button type="button" style="width:100%;background:var(--accent2);color:#082f49;" onclick="reconcileSms()">Verify & Reconcile M-Pesa</button>
+          <p id="reconMsg" style="font-size:.88rem;color:var(--accent2);margin-bottom:0;"></p>
+        </div>
       </div>
 
       <div class="card">
@@ -128,14 +150,14 @@
           '<td>KES ' + Number(r.amountKes).toLocaleString() + '</td>' +
           '<td><a class="rcpt-link" href="/receipt/' + r.code + '" target="_blank">Receipt &rarr;</a></td>' +
           '</tr>'
-        ).join('') || '<tr><td colspan="5" style="color:var(--muted);">No M-Pesa SMS reconciled yet. Paste one on the left to verify.</td></tr>';
+        ).join('') || '<tr><td colspan="5" style="color:var(--muted);">No M-Pesa receipts yet. Send an STK prompt or paste an SMS on the left.</td></tr>';
 
         const tbody = document.getElementById('txBody');
         tbody.innerHTML = (data.recentTransactions || []).map((tx) =>
           '<tr>' +
           '<td><code>' + tx.reference + '</code></td>' +
           '<td>' + tx.email + '</td>' +
-          '<td>KES ' + Number(tx.amountKes).toLocaleString() + '</td>' +
+          '<td>KES ' + Number(tx.amountKes).toLocaleString()</td>' +
           '<td><span class="' + (tx.status === 'success' ? 'pill-ok' : 'pill-pend') + '">' + tx.status + '</span></td>' +
           '<td><code>' + (tx.licenseKey || '-') + '</code></td>' +
           '</tr>'
@@ -145,41 +167,73 @@
       }
     }
 
-    async function reconcileSms() {
-      const smsText = document.getElementById('smsInput').value.trim();
-      const note = document.getElementById('smsNote').value.trim();
-      const msg = document.getElementById('reconMsg');
-      if (!smsText) {
-        msg.style.color = '#fbbf24';
-        msg.textContent = 'Paste an M-Pesa SMS first.';
-        return;
-      }
-
-      msg.style.color = '#38bdf8';
-      msg.textContent = 'Verifying M-Pesa SMS...';
-
-      try {
-        const res = await fetch('/api/admin/reconcile-mpesa', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-admin-token': getToken() },
-          body: JSON.stringify({ smsText, note })
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          msg.style.color = '#f87171';
-          msg.textContent = data.error || 'Failed to reconcile SMS';
-          return;
-        }
-        msg.style.color = '#34d399';
-        msg.textContent = 'Verified: ' + data.addedCount + ' (KES ' + Number(data.netTotalKes || 0).toLocaleString() + ') | Duplicates: ' + data.duplicateCount + ' | Rejected: ' + data.rejectedCount;
-        document.getElementById('smsInput').value = '';
-        await refreshDashboard();
-      } catch (err) {
-        msg.style.color = '#f87171';
-        msg.textContent = 'Network error: ' + err.message;
-      }
-    }
-
+    async function sendStkPush() {
+      const phone = document.getElementById('stkPhone').value.trim();
+const amountKes = Number(document.getElementById('stkAmount').value);
+const accountRef = document.getElementById('stkRef').value.trim() || 'PayPulse';
+const simulateConfirm = document.getElementById('stkSimConfirm').checked;
+const msg = document.getElementById('stkMsg');
+if (!phone || !amountKes) {
+msg.style.color = '#fbbf24';
+msg.textContent = 'Enter customer phone and KES amount.';
+return;
+}
+msg.style.color = '#38bdf8';
+msg.textContent = 'Sending Daraja STK prompt to ' + phone + '...';
+try {
+const res = await fetch('/api/daraja/stk-push', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json', 'x-admin-token': getToken() },
+body: JSON.stringify({ phone, amountKes, accountRef, simulateConfirm, note: accountRef })
+});
+const data = await res.json();
+if (!res.ok) {
+msg.style.color = '#f87171';
+msg.textContent = data.error || 'STK Push failed';
+return;
+}
+msg.style.color = '#34d399';
+msg.innerHTML = (data.CustomerMessage || 'STK Prompt sent!') +
+(data.mockReceiptCode && simulateConfirm ? ' Auto-verified: ' + data.mockReceiptCode + ' →' : '');
+document.getElementById('stkAmount').value = '';
+await refreshDashboard();
+} catch (err) {
+msg.style.color = '#f87171';
+msg.textContent = 'Network error: ' + err.message;
+}
+}
+async function reconcileSms() {
+const smsText = document.getElementById('smsInput').value.trim();
+const note = document.getElementById('smsNote').value.trim();
+const msg = document.getElementById('reconMsg');
+if (!smsText) {
+msg.style.color = '#fbbf24';
+msg.textContent = 'Paste an M-Pesa SMS first.';
+return;
+}
+msg.style.color = '#38bdf8';
+msg.textContent = 'Verifying M-Pesa SMS...';
+try {
+const res = await fetch('/api/admin/reconcile-mpesa', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json', 'x-admin-token': getToken() },
+body: JSON.stringify({ smsText, note })
+});
+const data = await res.json();
+if (!res.ok) {
+msg.style.color = '#f87171';
+msg.textContent = data.error || 'Failed to reconcile SMS';
+return;
+}
+msg.style.color = '#34d399';
+msg.textContent = 'Verified: ' + data.addedCount + ' (KES ' + Number(data.netTotalKes || 0).toLocaleString() + ') | Duplicates: ' + data.duplicateCount + ' | Rejected: ' + data.rejectedCount;
+document.getElementById('smsInput').value = '';
+await refreshDashboard();
+} catch (err) {
+msg.style.color = '#f87171';
+msg.textContent = 'Network error: ' + err.message;
+}
+}
 async function createProduct() {
 const name = document.getElementById('pName').value.trim();
 const priceKes = Number(document.getElementById('pPrice').value);
